@@ -75,6 +75,43 @@ app.post('/api/generate', async (req, res) => {
   }
 });
 
+// Generate single prompt endpoint (like original OPRO)
+app.post('/api/generate-single', async (req, res) => {
+  try {
+    const {
+      metaPrompt,
+      temperature = 1.0,
+      model = 'gemini-2.5-flash'
+    } = req.body;
+
+    if (!metaPrompt || typeof metaPrompt !== 'string') {
+      return res.status(400).json({
+        error: 'Meta prompt is required and must be a string'
+      });
+    }
+
+    // Generate only 1 prompt
+    const generatedPrompts = await generatePrompts(
+      metaPrompt,
+      1,
+      temperature,
+      model
+    );
+
+    res.json({
+      success: true,
+      prompt: generatedPrompts[0],
+    });
+  } catch (error) {
+    console.error('Error generating single prompt:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to generate prompt',
+      message: error.message
+    });
+  }
+});
+
 // Score prompt endpoint
 app.post('/api/score', async (req, res) => {
   try {
@@ -154,6 +191,7 @@ app.listen(PORT, () => {
   console.log(`\n🚀 OPRO API Server running on port ${PORT}`);
   console.log(`📍 Health check: http://localhost:${PORT}/health`);
   console.log(`📍 Generate prompts: POST http://localhost:${PORT}/api/generate`);
+  console.log(`📍 Generate single prompt: POST http://localhost:${PORT}/api/generate-single`);
   console.log(`📍 Score prompts: POST http://localhost:${PORT}/api/score\n`);
 });
 

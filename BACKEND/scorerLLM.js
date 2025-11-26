@@ -164,7 +164,7 @@ export async function scorePrompt(
     const fullPrompt = prompt + '\n\n' + question.question;
 
     // Add delay before each request 
-    return new Promise(resolve => setTimeout(resolve, index * (10 + Math.random()*0)))
+    return new Promise(resolve => setTimeout(resolve, index * (80 + Math.random()*60)))
       .then(() => callGeminiWithRetry(fullPrompt, temperature, model, GenAI))
       .then(response => {
         const isCorrect = response.answer === question.goldAnswer;

@@ -35,7 +35,7 @@ export function generateMetaPrompt(session: Session, testSet: QuestionAnswer[]):
   if (session.currentStep === 0) {
     return createInitialMetaPrompt(testSet, session.config.k);
   } else {
-    return createCurrentMetaPrompt(session, testSet, session.config.k);
+    return createCurrentMetaPrompt(session, testSet);
   }
 }
 
@@ -44,31 +44,38 @@ function createInitialMetaPrompt(testSet: QuestionAnswer[], k: number = 4): stri
   const examples = randomSample(testSet, 3);
 
   let metaPrompt = 
-`Your task is to generate an instruction that will be prepended to a question to guide a language model to solve it correctly.
-
-The following exemplars show how your instruction should be applied: you replace <INS> in each input with your instruction, then read the input and give an output.
+`Your task is to generate the answer starting sentence <Start>. Below are some previous starting sentences with their scores. The score ranges from 0 to 100.
 
 `;
 
-  // Add the random examples
+  // For initial step, we don't have old instructions, so just add placeholder instruction
+  metaPrompt += `text:
+Let's think step by step.
+score:
+0.0
+
+`;
+
+  metaPrompt += `Below are some problems.
+
+`;
+
+  // Add the random examples with <Start> format
   for (const example of examples) {
-    metaPrompt += 
-`Problem:
-Q: <INS> ${example.question}
+    metaPrompt += `Q: ${example.question}
+A: <Start>
 Ground truth answer:
 ${example.goldAnswer}
 
 `;
   }
 
-  metaPrompt += 
-`Write ${k} new instructions that will help solve similar problems correctly. The instruction should be clear, concise, and encourage step-by-step reasoning. 
-`;
+  metaPrompt += `Generate a starting sentence that is different from all the <Start> sentences above, and has a higher score than all the <Start> sentences above. The starting sentence should begin with <Start> and end with </Start>. The starting sentence should be concise, effective, and generally applicable to all QA pairs above.`;
 
   return metaPrompt;
 }
 
-function createCurrentMetaPrompt(session: Session, testSet: QuestionAnswer[], k: number = 4): string {
+function createCurrentMetaPrompt(session: Session, testSet: QuestionAnswer[]): string {
   // Collect all scored prompts from all previous steps
   const allScoredPrompts: Prompt[] = [];
   for (const step of session.steps) {
@@ -84,46 +91,46 @@ function createCurrentMetaPrompt(session: Session, testSet: QuestionAnswer[], k:
       uniquePrompts.set(prompt.text, prompt);
     }
   }
-  // Sort by score descending and take top X
+  // Sort by score ascending (lower scores first) and take top X
   const topX = session.config.topX;
   const topPrompts = Array.from(uniquePrompts.values())
-    .sort((a, b) => (b.score || 0) - (a.score || 0))
+    .sort((a, b) => (a.score || 0) - (b.score || 0))
     .slice(0, topX);
 
-  // Reverse to show in ascending order (low to high)
-  topPrompts.reverse();
-
-  
-
   let metaPrompt = 
-`Your task is to generate ${session.config.k} answer starting sentence <Start> to enhance precision in solving diverse grade school math problems. Scores range from 0 to 100 (higher is better). Below are previous starting sentences with their precision scores, sorted ascending.
+`Your task is to generate the answer starting sentence <Start>. Below are some previous starting sentences with their scores. The score ranges from 0 to 100.
 
 `;
 
-  // Add previous instructions and scores (in ascending order)
+  // Add previous instructions and scores (in ascending order, format: text/score)
   for (const prompt of topPrompts) {
-    metaPrompt += `Precision: ${prompt.score} <Start>${prompt.text}</Start>\n`;
+    const scoreValue = prompt.score !== null ? (prompt.score * 100).toFixed(1) : '0.0';
+    metaPrompt += `text:
+${prompt.text}
+score:
+${scoreValue}
+
+`;
   }
 
-  metaPrompt += 
-`Below are exemplar problems. Apply your <Start> sentence at the beginning of the answer.
+  metaPrompt += `Below are some problems.
 
 `;
 
   // Randomly select 3 examples from the test set
   const examples = randomSample(testSet, 3);
 
-  // Add the random examples
+  // Add the random examples with <Start> format
   for (const example of examples) {
-    metaPrompt += 
-`Problem: ${example.question} <Start> Ground truth: ${example.goldAnswer}
+    metaPrompt += `Q: ${example.question}
+A: <Start>
+Ground truth answer:
+${example.goldAnswer}
+
 `;
   }
 
-  metaPrompt += 
-`Generate ${session.config.k} new starting sentences that strictly adhere to the structure and vocabulary of the top-scoring examples above. The new sentences should be nearly identical to the best ones, to achieve even higher precision. 
-
-`;
+  metaPrompt += `Generate a starting sentence that is different from all the <Start> sentences above, and has a higher score than all the <Start> sentences above. The starting sentence should begin with <Start> and end with </Start>. The starting sentence should be concise, effective, and generally applicable to all QA pairs above.`;
 
   return metaPrompt;
 }

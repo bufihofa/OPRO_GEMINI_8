@@ -54,3 +54,31 @@ export async function scorePrompt(
     const data = await response.json();
     return data.accuracy; 
 }
+
+/**
+ * Generate a single prompt from meta-prompt
+ */
+export async function generateSinglePrompt(
+    metaPrompt: string,
+    temperature: number,
+    model: string
+): Promise<string> {
+    const response = await fetch('http://localhost:3000/api/generate-single', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            metaPrompt,
+            temperature,
+            model
+        })
+    });
+
+    if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const data = await response.json();
+    return data.prompt;
+}

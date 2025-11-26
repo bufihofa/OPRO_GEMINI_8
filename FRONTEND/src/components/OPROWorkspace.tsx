@@ -8,7 +8,7 @@ import {
   createNextStep,
   generateMetaPrompt
 } from '../utils/sessionStorage';
-import { generatePrompts, scorePrompt } from '../api/gemini';
+import { generateSinglePrompt, scorePrompt } from '../api/gemini';
 import { readTSVFile, type QuestionAnswer } from '../utils/tsvReader';
 import { ScatterChart, Scatter, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell } from 'recharts';
 
@@ -103,14 +103,24 @@ export function OPROWorkspace({ session: initialSession, onBack }: OPROWorkspace
 
       // Generate meta-prompt for current (fresh) step
       const metaPrompt = generateMetaPrompt(freshSession, testData);
+      
+      console.log(`🔄 Generating ${freshSession.config.k} prompts in parallel...`);
+      
+      // Call API k times in parallel (like original OPRO)
+      const generatePromises = Array.from({ length: freshSession.config.k }, (_, i) => {
+        console.log(`  Starting generation ${i + 1}/${freshSession.config.k}...`);
+        return generateSinglePrompt(
+          metaPrompt,
+          freshSession.config.optimizerTemperature,
+          freshSession.config.optimizerModel
+        ).then(prompt => {
+          console.log(`  ✅ Generated prompt ${i + 1}/${freshSession.config.k}`);
+          return prompt;
+        });
+      });
 
-      // Generate k prompts with fresh config
-      const prompts = await generatePrompts(
-        metaPrompt,
-        freshSession.config.k,
-        freshSession.config.optimizerTemperature,
-        freshSession.config.optimizerModel
-      );
+      const prompts = await Promise.all(generatePromises);
+      console.log(`✅ All ${prompts.length} prompts generated successfully`);
 
       if (activeSessionIdRef.current !== currentSessionId) {
         console.log('Session changed during generation, aborting');
@@ -119,20 +129,18 @@ export function OPROWorkspace({ session: initialSession, onBack }: OPROWorkspace
 
       // Add prompts to the latest step (not the stale one)
       addPromptsToStep(freshSession, freshStep.stepNumber, prompts);
+      refreshSession();
+      
+      console.log(`Added ${prompts.length} prompts to step ${freshStep.stepNumber}`);
 
+      // Auto-score prompts if fully automatic
       if (fullyAutomatic && activeSessionIdRef.current === currentSessionId) {
-        const updatedSession = getSession(session.id);
-        if (updatedSession) {
-          setSession(updatedSession);
-          const timeoutId = window.setTimeout(() => {
-            if (activeSessionIdRef.current === currentSessionId) {
-              handleScoreBatch();
-            }
-          }, 1000);
-          pendingTimeoutsRef.current.push(timeoutId);
-        }
-      } else {
-        refreshSession();
+        const timeoutId = window.setTimeout(() => {
+          if (activeSessionIdRef.current === currentSessionId) {
+            handleScoreBatch();
+          }
+        }, 1000);
+        pendingTimeoutsRef.current.push(timeoutId);
       }
     } catch (error) {
       console.error('Error generating prompts:', error);
@@ -663,7 +671,7 @@ export function OPROWorkspace({ session: initialSession, onBack }: OPROWorkspace
                 dataKey="score"
                 name="Score"
                 label={{ value: 'Accuracy (%)', angle: -90, position: 'insideLeft' }}
-                domain={[0, 100]}
+                domain={[80, 100]}
               />
               <Tooltip
                 cursor={{ strokeDasharray: '3 3' }}
