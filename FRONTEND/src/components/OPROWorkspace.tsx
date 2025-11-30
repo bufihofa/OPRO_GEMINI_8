@@ -6,9 +6,10 @@ import {
   addPromptsToStep,
   getSession,
   createNextStep,
-  generateMetaPrompt
+  generateMetaPrompt,
+  generateDualMetaPrompts  // Add this import
 } from '../utils/sessionStorage';
-import { generatePrompts, scorePrompt } from '../api/gemini';
+import { generatePrompts, generatePromptsDual, scorePrompt } from '../api/gemini';  // Add generatePromptsDual
 import { readTSVFile, type QuestionAnswer } from '../utils/tsvReader';
 import { ScatterChart, Scatter, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell } from 'recharts';
 
@@ -104,10 +105,17 @@ export function OPROWorkspace({ session: initialSession, onBack }: OPROWorkspace
       // Generate meta-prompt for current (fresh) step
       const metaPrompt = generateMetaPrompt(freshSession, testData);
 
-      // Generate k prompts with fresh config
-      const prompts = await generatePrompts(
-        metaPrompt,
-        freshSession.config.k,
+      // Generate dual meta-prompts
+      const { exploration, exploitation } = generateDualMetaPrompts(freshSession, testData);
+      
+      console.log('🔍 Exploration meta-prompt:', exploration.substring(0, 200) + '...');
+      console.log('🎯 Exploitation meta-prompt:', exploitation.substring(0, 200) + '...');
+
+      // Generate prompts using dual strategy
+      const prompts = await generatePromptsDual(
+        exploration,
+        exploitation,
+        freshSession.config.k,  // Generate k from each strategy
         freshSession.config.optimizerTemperature,
         freshSession.config.optimizerModel
       );
@@ -167,7 +175,7 @@ export function OPROWorkspace({ session: initialSession, onBack }: OPROWorkspace
       return;
     }
 
-    const promptsToScore = unscoredPrompts.slice(0, scoreBatchSize);
+    const promptsToScore = unscoredPrompts;
     console.log(`Scoring ${promptsToScore.length} prompts in parallel...`);
 
     setIsScoringBatch(true);
@@ -663,7 +671,7 @@ export function OPROWorkspace({ session: initialSession, onBack }: OPROWorkspace
                 dataKey="score"
                 name="Score"
                 label={{ value: 'Accuracy (%)', angle: -90, position: 'insideLeft' }}
-                domain={[0, 100]}
+                domain={[60, 100]}
               />
               <Tooltip
                 cursor={{ strokeDasharray: '3 3' }}

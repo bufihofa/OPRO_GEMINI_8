@@ -75,6 +75,78 @@ app.post('/api/generate', async (req, res) => {
   }
 });
 
+// Generate prompts endpoint with dual meta-prompt strategy
+app.post('/api/generate-dual', async (req, res) => {
+  try {
+    const {
+      metaPrompt1,      // Meta-prompt hiện tại (exploration)
+      metaPrompt2,      // Meta-prompt bám sát top prompts (exploitation)
+      k = 4,
+      temperature = 1.0,
+      model = 'gemini-2.5-flash'
+    } = req.body;
+
+    if (!metaPrompt1 || typeof metaPrompt1 !== 'string' || 
+        !metaPrompt2 || typeof metaPrompt2 !== 'string') {
+      return res.status(400).json({ 
+        error: 'Both meta prompts are required and must be strings' 
+      });
+    }
+
+    if (k < 1 || k > 16) {
+      return res.status(400).json({ 
+        error: 'K must be between 1 and 16' 
+      });
+    }
+
+    console.log(`\n🔄 Generating ${k * 2} prompts using dual meta-prompt strategy...`);
+    console.log('📝 Running both phases in parallel...');
+    
+    // Generate prompts from both meta-prompts in parallel
+    const [prompts1, prompts2] = await Promise.all([
+      generatePrompts(metaPrompt1, k, temperature, model)
+        .then(prompts => {
+          console.log(`✅ Phase 1 (Exploration) completed: ${prompts.length} prompts`);
+          return prompts;
+        })
+        .catch(error => {
+          console.error('❌ Phase 1 (Exploration) failed:', error.message);
+          throw new Error(`Exploration phase failed: ${error.message}`);
+        }),
+      
+      generatePrompts(metaPrompt2, k, temperature, model)
+        .then(prompts => {
+          console.log(`✅ Phase 2 (Exploitation) completed: ${prompts.length} prompts`);
+          return prompts;
+        })
+        .catch(error => {
+          console.error('❌ Phase 2 (Exploitation) failed:', error.message);
+          throw new Error(`Exploitation phase failed: ${error.message}`);
+        })
+    ]);
+
+    // Combine results
+    const allPrompts = [...prompts1, ...prompts2];
+    
+    console.log(`✅ Total generated: ${allPrompts.length} prompts (${prompts1.length} exploration + ${prompts2.length} exploitation)`);
+
+    res.json({ 
+      success: true,
+      prompts: allPrompts,
+      count: allPrompts.length,
+      phase1Count: prompts1.length,
+      phase2Count: prompts2.length
+    });
+  } catch (error) {
+    console.error('Error generating prompts with dual strategy:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to generate prompts',
+      message: error.message 
+    });
+  }
+});
+
 // Score prompt endpoint
 app.post('/api/score', async (req, res) => {
   try {

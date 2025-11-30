@@ -44,31 +44,29 @@ function createInitialMetaPrompt(testSet: QuestionAnswer[], k: number = 4): stri
   const examples = randomSample(testSet, 3);
 
   let metaPrompt = 
-`Your task is to generate an instruction that will be prepended to a question to guide a language model to solve it correctly.
+`Your task is to generate ${k} instructions to enhance score in solving diverse grade school math problems. 
 
-The following exemplars show how your instruction should be applied: you replace <INS> in each input with your instruction, then read the input and give an output.
+Below are exemplar problems. Apply your <INS> sentence at the beginning of the answer.
 
 `;
 
   // Add the random examples
   for (const example of examples) {
     metaPrompt += 
-`Problem:
-Q: <INS> ${example.question}
-Ground truth answer:
-${example.goldAnswer}
+`Problem: <INS> ${example.question}
+Ground truth: <SOLVE> ${example.goldAnswer}
 
 `;
   }
 
   metaPrompt += 
-`Write ${k} new instructions that will help solve similar problems correctly. The instruction should be clear, concise, and encourage step-by-step reasoning. 
+`Write ${k} new instructions that will help solve similar problems correctly. 
 `;
 
   return metaPrompt;
 }
 
-function createCurrentMetaPrompt(session: Session, testSet: QuestionAnswer[], k: number = 4): string {
+function createCurrentMetaPrompt(session: Session, testSet: QuestionAnswer[], k: number = 4, isExploitation: boolean = false): string {
   // Collect all scored prompts from all previous steps
   const allScoredPrompts: Prompt[] = [];
   for (const step of session.steps) {
@@ -96,17 +94,20 @@ function createCurrentMetaPrompt(session: Session, testSet: QuestionAnswer[], k:
   
 
   let metaPrompt = 
-`Your task is to generate ${session.config.k} answer starting sentence <Start> to enhance precision in solving diverse grade school math problems. Scores range from 0 to 100 (higher is better). Below are previous starting sentences with their precision scores, sorted ascending.
+`Your task is to generate ${session.config.k} prompt to enhance score in solving diverse grade school math problems. Scores range from 0 to 100 (higher is better).
+
+Below are previous instructions with their precision scores, sorted ascending.
 
 `;
 
   // Add previous instructions and scores (in ascending order)
   for (const prompt of topPrompts) {
-    metaPrompt += `Precision: ${prompt.score} <Start>${prompt.text}</Start>\n`;
+    metaPrompt += `Score: ${prompt.score} <INS>${prompt.text}</INS>\n`;
   }
 
   metaPrompt += 
-`Below are exemplar problems. Apply your <Start> sentence at the beginning of the answer.
+`
+Below are exemplar problems. Apply your <INS> sentence at the beginning of the answer.
 
 `;
 
@@ -116,17 +117,58 @@ function createCurrentMetaPrompt(session: Session, testSet: QuestionAnswer[], k:
   // Add the random examples
   for (const example of examples) {
     metaPrompt += 
-`Problem: ${example.question} <Start> Ground truth: ${example.goldAnswer}
+`Problem: <INS> ${example.question} 
+Ground truth: <SOLVE> ${example.goldAnswer}
 `;
   }
 
-  metaPrompt += 
-`Generate ${session.config.k} new starting sentences that strictly adhere to the structure and vocabulary of the top-scoring examples above. The new sentences should be nearly identical to the best ones, to achieve even higher precision. 
+  if (isExploitation) {
+    metaPrompt += `
 
-`;
+Generate ${session.config.k} new instructions by making VERY MINIMAL modifications to the highest-scoring prompts above. You must:
+- Preserve the exact sentence structure and length
+- Keep all key phrases and terminology unchanged
+- Only replace 1-2 words or add a single short phrase
+- Maintain the same instructional style and tone
+The variations should be so subtle that they appear almost identical.`;
+
+}
+  else {
+    metaPrompt += `
+Generate ${session.config.k} new instructions that will help solve similar problems correctly.`
+  }
 
   return metaPrompt;
 }
+
+/**
+ * Generate exploitation meta-prompt that focuses on top X prompts
+ */
+function createExploitationMetaPrompt(session: Session, testSet: QuestionAnswer[]): string {
+  return createCurrentMetaPrompt(session, testSet, session.config.k, true);
+}
+
+/**
+ * Generate both meta-prompts for dual strategy
+ */
+export function generateDualMetaPrompts(session: Session, testSet: QuestionAnswer[]): {
+  exploration: string;
+  exploitation: string;
+} {
+  if (session.currentStep === 0) {
+    const initialPrompt = createInitialMetaPrompt(testSet, session.config.k);
+    return {
+      exploration: initialPrompt,
+      exploitation: initialPrompt  // Same for first step
+    };
+  }
+  
+  return {
+    exploration: createCurrentMetaPrompt(session, testSet, session.config.k),
+    exploitation: createExploitationMetaPrompt(session, testSet)
+  };
+}
+
 /**
  * Create a new session
  */

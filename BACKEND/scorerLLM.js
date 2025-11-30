@@ -107,11 +107,11 @@ async function callGeminiWithRetry(
 
       try {
         const res = JSON.parse(text);
-        console.log(`Received answer: ${res.answer}`);
+        // console.log(`Received answer: ${res.answer}`);
         return { answer: res.answer };
 
       } catch (parseError) {
-        console.log( parseError.message || parseError);
+        // console.log( parseError.message || parseError);
         return { answer: "-1" };
       }
     } catch (error) {
@@ -157,14 +157,14 @@ export async function scorePrompt(
   }
 
 
-  console.log(`\n🎯 Starting to score prompt against ${questions.length} questions...`);
-  console.log(`📝 Prompt: "${prompt.substring(0, 500)}..."\n`);
+  // console.log(`\n🎯 Starting to score prompt against ${questions.length} questions...`);
+  // console.log(`📝 Prompt: "${prompt.substring(0, 500)}..."\n`);
 
   const promises = questions.map((question, index) => {
     const fullPrompt = prompt + '\n\n' + question.question;
 
     // Add delay before each request 
-    return new Promise(resolve => setTimeout(resolve, index * (10 + Math.random()*0)))
+    return new Promise(resolve => setTimeout(resolve, index * (80 + Math.random()*60)))
       .then(() => callGeminiWithRetry(fullPrompt, temperature, model, GenAI))
       .then(response => {
         const isCorrect = response.answer === question.goldAnswer;
@@ -178,7 +178,7 @@ export async function scorePrompt(
           incorrect++;
           //console.log(`❌ Prompt ${prompt.substring(0, 20)}: ${fail} ${incorrect} Expected ${question.goldAnswer}, got ${response.answer}`);
         }
-        console.log(`Prompt ${prompt.substring(0, 20)}: Progress: ${correctAnswers + incorrect} / ${questions.length}`);
+        //console.log(`Prompt ${prompt.substring(0, 20)}: Progress: ${correctAnswers + incorrect} / ${questions.length}`);
         return response;
       })
       .catch(error => {

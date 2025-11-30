@@ -123,9 +123,9 @@ export async function generatePrompts(
         
         if (Array.isArray(res.texts) && res.texts.length > 0) {
           const prompts = res.texts.slice(0, k);
-          // remove <Start> and </Start> of each prompt
+          // remove <INS> and </INS> of each prompt
           for (let i = 0; i < prompts.length; i++) {
-            prompts[i] = prompts[i].replace(/<Start>/g, '').replace(/<\/Start>/g, '').trim();
+            prompts[i] = prompts[i].replace(/<INS>/g, '').replace(/<\/INS>/g, '').trim();
           }
           console.log(`✅ Successfully generated ${prompts.length} prompts`);
           return prompts;

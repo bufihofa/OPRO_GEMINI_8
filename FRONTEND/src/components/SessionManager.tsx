@@ -11,7 +11,7 @@ export function SessionManager({ onSelectSession }: SessionManagerProps) {
   const [sessions, setSessions] = useState<Session[]>(getAllSessions());
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newSessionName, setNewSessionName] = useState('');
-  const [k, setK] = useState(4);
+  const [k, setK] = useState(3);
   const [topX, setTopX] = useState(20);
   const [optimizerModel, setOptimizerModel] = useState('gemini-2.5-flash');
   const [optimizerTemperature, setOptimizerTemperature] = useState(1.0);
