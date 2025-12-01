@@ -148,6 +148,7 @@ export async function scorePrompt(
   let correctAnswers = 0;
   let fail = 0;
   let incorrect = 0;
+  let failList = [];
   if (!prompt || typeof prompt !== 'string') {
     throw new Error('Prompt must be a non-empty string');
   }
@@ -175,6 +176,7 @@ export async function scorePrompt(
           if( response.answer === "-2") {
             fail++;
           }
+          failList.push(question.question.slice(0,100));
           incorrect++;
           //console.log(`❌ Prompt ${prompt.substring(0, 20)}: ${fail} ${incorrect} Expected ${question.goldAnswer}, got ${response.answer}`);
         }
@@ -190,11 +192,18 @@ export async function scorePrompt(
   await Promise.all(promises);
 
   const accuracy = (correctAnswers / questions.length) * 100;
-  
+
+  //sort failList
+  failList =
+    failList.sort((a, b) => a.length - b.length);
+
+  // Log final results
+
   console.log('\n' + '='.repeat(50));
   console.log(`✅ Scoring complete!`);
   console.log(`📊 Prompt: ${prompt.substring(0, 300)}...`);
   console.log(`📊 Failures: ${fail}`);
+  if( failList.length < 25 ) console.log(`📊 Fail List: ${JSON.stringify(failList, null, 2)}`);
   console.log(`📊 Incorrect: ${incorrect}`);
   console.log(`📊 Score: ${correctAnswers} / ${questions.length}`);
   console.log(`🎯 Accuracy: ${accuracy.toFixed(2)}%`);

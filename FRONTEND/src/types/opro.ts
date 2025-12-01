@@ -4,6 +4,11 @@
 export type PromptState = 'pending' | 'scoring' | 'scored';
 
 /**
+ * Stage of the funnel optimization
+ */
+export type FunnelStage = 'exploration' | 'crossover' | 'exploitation';
+
+/**
  * A single prompt with its score and state
  */
 export interface Prompt {
@@ -12,6 +17,7 @@ export interface Prompt {
   score: number | null;
   state: PromptState;
   createdAt: number;
+  stage: FunnelStage; // Which stage generated this prompt
 }
 
 /**
@@ -20,6 +26,7 @@ export interface Prompt {
 export interface Step {
   stepNumber: number;
   prompts: Prompt[];
+  stage: FunnelStage; // Current stage for this step
 }
 
 /**
@@ -43,6 +50,23 @@ export interface OPROConfig {
 }
 
 /**
+ * Funnel configuration for 3-stage optimization
+ */
+export interface FunnelConfig {
+  // Stage 1: Exploration
+  stage1TargetPrompts: number; // n - total prompts to generate in exploration
+  
+  // Stage 2: Crossover
+  stage2TopX: number; // x - top prompts to select from Stage 1
+  stage2SampleSize: number; // m - random prompts to sample for meta-prompt
+  stage2NoImprovementLimit: number; // Stop after N steps without improvement
+  
+  // Stage 3: Exploitation
+  stage3TopX: number; // x - top prompts to keep in exploitation
+  stage3NoImprovementLimit: number; // Stop after N steps without improvement
+}
+
+/**
  * A complete OPRO session
  */
 export interface Session {
@@ -51,6 +75,23 @@ export interface Session {
   currentStep: number;
   steps: Step[];
   config: OPROConfig;
+  funnelConfig: FunnelConfig;
+  currentStage: FunnelStage;
+  stageData: {
+    exploration: {
+      totalPromptsGenerated: number;
+    };
+    crossover: {
+      selectedPrompts: Prompt[];
+      noImprovementCount: number;
+      bestScore: number;
+    };
+    exploitation: {
+      selectedPrompts: Prompt[];
+      noImprovementCount: number;
+      bestScore: number;
+    };
+  };
   createdAt: number;
   updatedAt: number;
 }
