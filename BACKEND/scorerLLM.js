@@ -4,7 +4,8 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-
+// create a map of <string, number> to count prompt fail
+const promptFailCounts = new Map();
 // Progress tracking
 let progressStats = {
   correct: 0,
@@ -17,6 +18,42 @@ let requestStats = {
   totalPromptTokens: 0,
   totalCandidateTokens: 0,
   totalRequests: 0
+};
+
+// Global Rate Limiter - 10ms between requests
+const rateLimiter = {
+  lastRequestTime: 0,
+  minInterval: 10, // 5ms between requests
+  queue: [],
+  processing: false,
+
+  async acquire() {
+    return new Promise((resolve) => {
+      this.queue.push(resolve);
+      this.processQueue();
+    });
+  },
+
+  async processQueue() {
+    if (this.processing || this.queue.length === 0) return;
+    
+    this.processing = true;
+    
+    while (this.queue.length > 0) {
+      const now = Date.now();
+      const timeSinceLastRequest = now - this.lastRequestTime;
+      
+      if (timeSinceLastRequest < this.minInterval) {
+        await new Promise(r => setTimeout(r, this.minInterval - timeSinceLastRequest));
+      }
+      
+      this.lastRequestTime = Date.now();
+      const resolve = this.queue.shift();
+      resolve();
+    }
+    
+    this.processing = false;
+  }
 };
 
 /**
@@ -63,6 +100,8 @@ async function callGeminiWithRetry(
   model,
   GenAI
 ) {
+  const now = new Date();
+  //console.log(`Calling Gemini API at ${now} ${now.toISOString()}`);
   let attempt = 0;
   const retries = 1;
   
@@ -81,7 +120,7 @@ async function callGeminiWithRetry(
           type: Type.STRING,
         },
         answer: {
-          type: Type.NUMBER,
+          type: Type.STRING,
         },
       },
     },
@@ -95,7 +134,6 @@ async function callGeminiWithRetry(
         config,
       });
       const text = response.text;
-      
       updateRequest(
         response.usageMetadata?.promptTokenCount || 0,
         response.usageMetadata?.candidatesTokenCount || 0
@@ -112,22 +150,22 @@ async function callGeminiWithRetry(
 
       } catch (parseError) {
         // console.log( parseError.message || parseError);
-        return { answer: "-1" };
+        return { answer: "X" };
       }
     } catch (error) {
       attempt++;
       //console.log(error.stack || error.message || error);
-      console.log(error.message || error);
+      //console.log(error.message || error);
       if (attempt >= retries) {
-        return { answer: "-2" };
+        return { answer: "Y" };
       }
       
-      const delay = 5000 * attempt;
+      const delay = 1000 * attempt;
       await new Promise(res => setTimeout(res, delay));
     }
   }
 
-  return { answer: -1 };
+  return { answer: "X" };
 }
 
 /**
@@ -144,11 +182,11 @@ export async function scorePrompt(
   temperature,
   model,
 ) {
+  let startTime = Date.now();
   let GenAI = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
   let correctAnswers = 0;
   let fail = 0;
   let incorrect = 0;
-  let failList = [];
   if (!prompt || typeof prompt !== 'string') {
     throw new Error('Prompt must be a non-empty string');
   }
@@ -164,27 +202,25 @@ export async function scorePrompt(
   const promises = questions.map((question, index) => {
     const fullPrompt = prompt + '\n\n' + question.question;
 
-    // Add delay before each request 
-    return new Promise(resolve => setTimeout(resolve, index * (80 + Math.random()*60)))
+    // Use global rate limiter instead of fixed delay
+    return rateLimiter.acquire()
       .then(() => callGeminiWithRetry(fullPrompt, temperature, model, GenAI))
       .then(response => {
         const isCorrect = response.answer === question.goldAnswer;
-        
         if (isCorrect) {
           correctAnswers++;
         } else {
-          if( response.answer === "-2") {
+          if( response.answer === "Y") {
             fail++;
           }
-          failList.push(question.question.slice(0,100));
           incorrect++;
-          //console.log(`❌ Prompt ${prompt.substring(0, 20)}: ${fail} ${incorrect} Expected ${question.goldAnswer}, got ${response.answer}`);
+          console.log(`❌ Q${index + 1}" | Expected: ${question.goldAnswer}, Got: ${response.answer}`);
+          const questionKey = question.question.slice(0, 100);
+          promptFailCounts.set(questionKey, (promptFailCounts.get(questionKey) || 0) + 1);
         }
-        //console.log(`Prompt ${prompt.substring(0, 20)}: Progress: ${correctAnswers + incorrect} / ${questions.length}`);
         return response;
       })
       .catch(error => {
-        //console.error(`❌ Final failure for question ${index + 1}: "${question.question}"`, error.message);
         return null;
       });
   });
@@ -193,21 +229,22 @@ export async function scorePrompt(
 
   const accuracy = (correctAnswers / questions.length) * 100;
 
-  //sort failList
-  failList =
-    failList.sort((a, b) => a.length - b.length);
-
-  // Log final results
-
   console.log('\n' + '='.repeat(50));
   console.log(`✅ Scoring complete!`);
   console.log(`📊 Prompt: ${prompt.substring(0, 300)}...`);
   console.log(`📊 Failures: ${fail}`);
-  if( failList.length < 25 ) console.log(`📊 Fail List: ${JSON.stringify(failList, null, 2)}`);
   console.log(`📊 Incorrect: ${incorrect}`);
   console.log(`📊 Score: ${correctAnswers} / ${questions.length}`);
   console.log(`🎯 Accuracy: ${accuracy.toFixed(2)}%`);
-  console.log('='.repeat(50) + '\n');
+  const endTime = Date.now();
+  console.log(`⏱️ Time taken: ${(endTime - startTime)} ms`);
+  console.log('='.repeat(100) + '\n');
+  
+  const sortedFailures = Array.from(promptFailCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 100);
+  sortedFailures.forEach(([question, count], index) => {
+  });
 
   return accuracy;
 }

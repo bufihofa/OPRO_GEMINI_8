@@ -34,7 +34,7 @@ export interface Step {
  */
 export interface QuestionAnswer {
   question: string;
-  goldAnswer: number;
+  goldAnswer: string;
 }
 
 /**
